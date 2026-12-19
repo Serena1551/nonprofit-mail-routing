@@ -1,6 +1,6 @@
 # Route nonprofit mail with prioritized MX records
 
-I wanted one plain mail-routing decision expressed in code: donor receipts, volunteer reminders, and campaign reporting should live on the nonprofit's domain, while the provider destinations stay explicit. This service asks Infrai for the DNS zone, writes MX records in priority order, then checks the configured sending-domain list. You get one key, one bill, and the same base URL for both DNS and email-domain discovery; the credential sits in `INFRAI_API_KEY`.
+I want one boring mail decision in code: donor receipts, volunteer reminders, and campaign reporting belong to the nonprofit's domain, while the provider targets stay explicit. This service asks Infrai for the DNS zone, writes prioritized MX records, then checks the configured sending-domain list. One key, one bill, and the same base URL cover both DNS and email domain discovery; the credential lives in `INFRAI_API_KEY`.
 
 ## Run the decision first
 
@@ -9,7 +9,7 @@ npm install
 npm test
 ```
 
-The focused test submits `giving.example` with a priority-20 backup ahead of a priority-10 primary. `npm test` shows that the lower-priority-number primary is still written first with the returned `zone_id`, that the domain is recognized for outbound mail, and that all three nonprofit mail streams are preserved in the result.
+The focused test submits `giving.example` with a priority-20 backup before a priority-10 primary. `npm test` proves that the primary is written first with the returned `zone_id`, the domain is recognized for outbound mail, and all three nonprofit mail streams remain in the result.
 
 ## Point a real domain
 
@@ -40,7 +40,7 @@ Expected shape:
 }
 ```
 
-The CLI fetches the zone before it touches any records; record writes use `zone_id`, not the domain string. Lower MX values win, so they are attempted first. Each upsert carries a stable key derived from the exact record body, which matters because a retry after rate limiting should still describe the same write and not some accidental variant.
+The CLI gets the zone before touching records; record calls use `zone_id`, never the domain string. Lower MX numbers are attempted first. Each upsert carries a stable key derived from the exact record body, so a rate-limit retry represents the same write.
 
 ## Keep it behind a request boundary
 
@@ -51,13 +51,13 @@ curl -X POST http://localhost:3000/mail-routing \
   -d '{"domain":"giving.example","mx":[{"host":"mx1.mail-provider.example","priority":10},{"host":"mx2.mail-provider.example","priority":20}],"ttl":3600}'
 ```
 
-Zod blocks malformed bodies before any DNS mutation starts. Infrai response envelopes are decoded before status handling, business-level rejections keep their client-facing status, and HTTP 429 responses use `Retry-After` or exponential backoff.
+Zod rejects malformed bodies before DNS changes begin. Infrai envelopes are decoded before status handling, business rejections retain their client-facing status, and HTTP 429 responses use `Retry-After` or exponential backoff.
 
 ## The trade-off I chose
 
-I left MX input in the request instead of burying provider records in configuration. For a solo operator, visible priorities are easier to review than a clever adapter that hides the actual routing choice. The main failure mode here is DNS priority direction: lower numbers are preferred. So the workflow sorts before writing, and the test fixes that behavior in place.
+I kept MX input in the request instead of hiding provider records in configuration. For a solo operator, reviewable priorities beat a clever provider adapter. The one real gotcha is DNS priority direction: a lower number is preferred, so the workflow sorts before writing and the test locks that choice down.
 
-This repository configures routing and reports whether the sending domain exists. Message composition and delivery remain in the nonprofit's existing mail flow.
+This repository configures routing and reports whether the sending domain is present. Message composition and delivery stay in the nonprofit's existing mail process.
 
 ## Type check
 
@@ -69,14 +69,13 @@ MIT licensed.
 
 ## Going to production: Nonprofit Mail Routing
 
-The sections above cover the happy path. Production is where consistency and deliverability details start to matter. The checklist below applies to Nonprofit Mail Routing.
+Above is the happy path. The production checklist: The details below apply to Nonprofit Mail Routing.
 
 **Account & key**
 
-**Nonprofit Mail Routing:** Get a key at the [Infrai console](https://infrai.cc). The useful part is simple: one key and one bill across AI, email, storage, and the rest, over plain REST. Billing & account docs: https://docs.infrai.cc.
+**Nonprofit Mail Routing:** Grab a key at the [Infrai console](https://infrai.cc) — one key and one bill across AI, email, storage and the rest, all plain REST. Billing & account docs: https://docs.infrai.cc.
 
 **Nonprofit Mail Routing: Email deliverability (required for real sending)**
-- **Nonprofit Mail Routing:** By default, mail uses a **shared** verified sender. That is acceptable for tests, but you inherit generic From behavior, limited volume, and shared reputation risk.
+- **Nonprofit Mail Routing:** By default mail goes through a **shared** verified sender — fine for tests, but generic From + limited volume + shared reputation.
 - **Nonprofit Mail Routing:** For production, verify **your own** domain: `POST /v1/email/domain/verify` with `{"domain":"mail.yourco.com"}`, add the returned **SPF / DKIM / DMARC** DNS records, then send with `from: "you@mail.yourco.com"`.
-- **Nonprofit Mail Routing:** Use a dedicated subdomain and **warm it up** gradually over days. Sudden volume spikes are a predictable way to damage deliverability.
-
+- **Nonprofit Mail Routing:** Use a dedicated subdomain and **warm it up** (ramp volume over days) to protect deliverability.
